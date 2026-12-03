@@ -1,0 +1,41 @@
+name: Build BotW Lite IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      lite_url:
+        description: 'Direct link download BotW_Lite.zip (~400 MB)'
+        required: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout nxnative
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen zstd glslang
+          python3 -m pip install lz4 "capstone>=5,<6" fonttools nsz zbic
+
+      - name: Download & Extract Lite Assets
+        run: |
+          mkdir -p BotW_Work
+          curl -L "${{ github.event.inputs.lite_url }}" -o lite.zip
+          unzip -q lite.zip -d BotW_Work
+
+      - name: Build Unsigned IPA (Separate RomFS)
+        run: |
+          python3 scripts/build_ipa_from_nsp.py BotW_Work/BotW_Lite \
+            --romfs separate \
+            --exefs-dir BotW_Work/BotW_Lite/ExeFS \
+            --romfs-dir BotW_Work/BotW_Lite/RomFS
+
+      - name: Upload Unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BotW-Lite-IPA
+          path: BotW_Work/BotW_Lite/*.ipa
+          retention-days: 1
