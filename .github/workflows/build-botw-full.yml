@@ -1,0 +1,49 @@
+name: Build BotW Full NSP IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      pack_url:
+        description: 'Direct link download game_pack.zip (~16 GB)'
+        required: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Free Up Disk Space on macOS Runner
+        run: |
+          df -h
+          sudo rm -rf /Users/runner/hostedtoolcache/Android* || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
+          df -h
+
+      - name: Checkout nxnative
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen zstd glslang
+          python3 -m pip install lz4 "capstone>=5,<6" fonttools nsz zbic
+
+      - name: Download & Extract Full Game Pack
+        run: |
+          mkdir -p BotW_Folder output
+          curl -L --retry 3 "${{ github.event.inputs.pack_url }}" -o game_pack.zip
+          unzip -q game_pack.zip -d BotW_Folder
+          rm -f game_pack.zip
+          ls -lh BotW_Folder
+
+      - name: Build Unsigned IPA (Base + Update + DLC)
+        run: |
+          python3 scripts/build_ipa_from_nsp.py BotW_Folder \
+            -k BotW_Folder/prod.keys \
+            -o output
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BotW-Full-Native-IPA
+          path: output/*.ipa
+          retention-days: 1
